@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>貪食蛇</title>
+<style>
+  :root {
+    --bg: #1f2b25;
+    --board: #e9efe2;
+    --grid: #dbe4d1;
+    --snake: #2f6b4f;
+    --snake-head: #1d4a35;
+    --food: #d1495b;
+    --text: #e9efe2;
+    --muted: #9fb3a6;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  }
+
+  h1 { margin: 0; font-size: 28px; letter-spacing: 0.08em; }
+
+  .score { font-size: 20px; }
+  .score span { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .board-wrap { position: relative; }
+
+  canvas {
+    display: block;
+    background: var(--board);
+    border-radius: 6px;
+    max-width: 92vw;
+    height: auto;
+  }
+
+  /* 開始／結束時蓋在畫面上的提示 */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(31, 43, 37, 0.78);
+    border-radius: 6px;
+    text-align: center;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h2 { margin: 0; font-size: 26px; }
+  .overlay p { margin: 0; color: var(--muted); }
+
+  .hint { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+  <h1>貪食蛇</h1>
+  <div class="score">分數：<span id="score">0</span></div>
+
+  <div class="board-wrap">
+    <canvas id="game" width="480" height="480"></canvas>
+    <div class="overlay" id="overlay">
+      <h2 id="overlay-title">準備好了嗎？</h2>
+      <p id="overlay-text">按方向鍵開始</p>
+    </div>
+  </div>
+
+  <div class="hint">方向鍵移動　空白鍵重新開始</div>
+
+<script>
+  // ===== 基本設定 =====
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const scoreEl = document.getElementById("score");
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayText = document.getElementById("overlay-text");
+
+  const CELL = 24;                       // 每一格的像素大小
+  const COLS = canvas.width / CELL;      // 橫向格數（20）
+  const ROWS = canvas.height / CELL;     // 縱向格數（20）
+  const SPEED = 120;                     // 毫秒，數字越小蛇越快
+
+  // ===== 遊戲狀態 =====
+  let snake, direction, nextDirection, food, score, timer, state;
+  // state 有三種：'ready'（等待開始）、'playing'（進行中）、'over'（結束）
+
+  function resetGame() {
+    clearInterval(timer);
+    // 蛇是一個陣列，第 0 個是蛇頭，從畫面中間開始，長度 3
+    snake = [
+      { x: 10, y: 10 },
+      { x: 9, y: 10 },
+      { x: 8, y: 10 },
+    ];
+    direction = { x: 1, y: 0 };       // 一開始往右
+    nextDirection = direction;
+    score = 0;
+    scoreEl.textContent = score;
+    placeFood();
+    state = "ready";
+    overlayTitle.textContent = "準備好了嗎？";
+    overlayText.textContent = "按方向鍵開始";
+    overlay.classList.remove("hidden");
+    draw();
+  }
+
+  function startGame() {
+    state = "playing";
+    overlay.classList.add("hidden");
+    timer = setInterval(update, SPEED);
+  }
+
+  function gameOver() {
+    state = "over";
+    clearInterval(timer);
+    overlayTitle.textContent = "遊戲結束";
+    overlayText.textContent = "得分 " + score + "，按空白鍵再來一次";
+    overlay.classList.remove("hidden");
+  }
+
+  // ===== 食物 =====
+  function placeFood() {
+    // 隨機找一個沒有被蛇占住的格子
+    while (true) {
+      const pos = {
+        x: Math.floor(Math.random() * COLS),
+        y: Math.floor(Math.random() * ROWS),
+      };
+      const onSnake = snake.some(s => s.x === pos.x && s.y === pos.y);
+      if (!onSnake) {
+        food = pos;
+        return;
+      }
+    }
+  }
+
+  // ===== 每一步要做的事 =====
+  function update() {
+    direction = nextDirection;
+
+    // 新的蛇頭位置 = 舊蛇頭 + 方向
+    const head = {
+      x: snake[0].x + direction.x,
+      y: snake[0].y + direction.y,
+    };
+
+    // 撞牆
+    if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+      return gameOver();
+    }
+    // 撞到自己
+    if (snake.some(s => s.x === head.x && s.y === head.y)) {
+      return gameOver();
+    }
+
+    snake.unshift(head);               // 把新蛇頭加到最前面
+
+    if (head.x === food.x && head.y === food.y) {
+      // 吃到食物：不刪除蛇尾，蛇就變長了
+      score += 1;
+      scoreEl.textContent = score;
+      placeFood();
+    } else {
+      snake.pop();                     // 沒吃到：刪除蛇尾，蛇看起來就是往前移動
+    }
+
+    draw();
+  }
+
+  // ===== 畫面 =====
+  function draw() {
+    // 清空畫面並畫出淺色棋盤格
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let x = 0; x < COLS; x++) {
+      for (let y = 0; y < ROWS; y++) {
+        if ((x + y) % 2 === 0) {
+          ctx.fillStyle = getVar("--grid");
+          ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+        }
+      }
+    }
+
+    // 食物
+    ctx.fillStyle = getVar("--food");
+    ctx.beginPath();
+    ctx.arc(food.x * CELL + CELL / 2, food.y * CELL + CELL / 2, CELL / 2 - 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 蛇（蛇頭顏色較深）
+    snake.forEach((part, i) => {
+      ctx.fillStyle = i === 0 ? getVar("--snake-head") : getVar("--snake");
+      ctx.fillRect(part.x * CELL + 1, part.y * CELL + 1, CELL - 2, CELL - 2);
+    });
+  }
+
+  function getVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  // ===== 鍵盤控制 =====
+  const KEYS = {
+    ArrowUp:    { x: 0, y: -1 },
+    ArrowDown:  { x: 0, y: 1 },
+    ArrowLeft:  { x: -1, y: 0 },
+    ArrowRight: { x: 1, y: 0 },
+  };
+
+  document.addEventListener("keydown", (e) => {
+    if (e.code === "Space") {
+      e.preventDefault();
+      resetGame();
+      return;
+    }
+
+    const dir = KEYS[e.key];
+    if (!dir) return;
+    e.preventDefault();                // 避免方向鍵讓網頁上下捲動
+
+    // 不能直接 180 度回頭（例如正在往右時按左）
+    const isReverse = dir.x === -direction.x && dir.y === -direction.y;
+    if (isReverse) return;
+
+    nextDirection = dir;
+
+    if (state === "ready") startGame();
+  });
+
+  resetGame();
+</script>
+</body>
+</html>
